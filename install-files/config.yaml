@@ -470,6 +470,21 @@ insights:
         # to refine the AI_AGENT_SESSION_SUMMARY artifact. Leave it unset to use
         # the deterministic local summary without LLM synthesis.
         summarize_model: "gemini-3.1-flash-lite"
+        # Audio model of the pronunciation examiner behind the evaluate_speech
+        # tool. "none" disables speech evaluation: the tool is not registered
+        # and the session instruction drops its rule.
+        speech_eval_model: "gemini-3.8-flash"
+        # Optional: run evaluate_speech on a configured Azure Pronunciation
+        # Assessment account instead of the realtime provider. Unset or the
+        # realtime provider keeps the default; "azure" selects the platform
+        # account, and speech_eval_account_id picks a named one when several
+        # are configured.
+        # speech_eval_provider: "azure"
+        # speech_eval_account_id: "eastus_standard"
+        # Multimodal model that reads the scanned pages and knowledge images of
+        # a source. Leave it unset to reuse summarize_model, or set "none" to
+        # ingest documents with their embedded text only.
+        # vision_model: "gemini-3.1-flash-lite"
         # Optional: Gemini Live (BidiGenerateContent) currently requires "v1beta".
         # Leave unset to use the genai SDK default.
         api_version: "v1beta"
@@ -489,6 +504,21 @@ insights:
         summarize_model:
           input_price_per_million_tokens: 0.25
           output_price_per_million_tokens: 1.50
+        # The pronunciation examiner, priced as its own audio model.
+        # Azure bills duration, so price_per_minute (or price_per_hour) prices
+        # its audio; one combined rate covers base assessment and prosody.
+        # When speech_eval_provider is "azure", a concrete azure block can hold
+        # that rate instead of the role block.
+        speech_eval_model:
+          input_price_per_million_tokens: 0.75
+          output_price_per_million_tokens: 3.75
+          # price_per_minute: <provider price per minute>
+          # price_per_hour: <provider price per hour>
+        # Image reading. Without a vision_model entry these tokens fall back to
+        # the summarize_model price above.
+        # vision_model:
+        #   input_price_per_million_tokens: 0.25
+        #   output_price_per_million_tokens: 1.50
         # The avatar stream is billed per minute of generated video.
         # avatar_model:
         #   price_per_minute: 0.10
