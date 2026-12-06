@@ -93,9 +93,12 @@ log_settings:
   log_level: "warn"
 
 livekit_info:
-  host: "https://PLUG_N_MEET_SERVER_DOMAIN/livekit"
-  # Optional client-facing URL; falls back to host when unset.
-  #client_host: "https://livekit.example.com"
+  # Internal address the server uses to call the LiveKit API. LiveKit runs on
+  # this host with host networking, so localhost avoids an extra proxy hop.
+  host: "http://localhost:7880"
+  # Public address handed to browsers, avatar providers and remote agents.
+  # Falls back to host when unset.
+  client_host: "https://PLUG_N_MEET_SERVER_DOMAIN/livekit"
   api_key: LIVEKIT_API_KEY
   secret: LIVEKIT_SECRET
 
@@ -415,7 +418,7 @@ insights:
         voice-es: "es-ES-ElviraNeural"
       pricing:
         default: # A generic key for services with one pricing model
-          price_per_million_characters: 16.00 # Example for Neural voice
+          price_per_million_characters: 15.00 # Azure Neural TTS
 
     # Google Gemini: the TTS models read the language from the text, so only
     # the voice matters. Output is raw 16-bit PCM at tts_sample_rate.
@@ -435,27 +438,31 @@ insights:
       provider: "google"
       id: "default-gemini-creds"
       options:
-        chat_model: "gemini-2.5-pro"
-        summarize_model: "gemini-2.0-flash"
+        chat_model: "gemini-3.8-flash"
+        summarize_model: "gemini-3.1-flash-lite"
         context_window: 5 # Number of recent messages to keep before summarizing
+      # Pricing resolves the role key first (chat_model / summarize_model), then the concrete model name, then default.
       pricing:
-        gemini-2.5-pro:
-          input_price_per_million_tokens: 3.50
-          output_price_per_million_tokens: 10.50
-        gemini-2.0-flash:
-          input_price_per_million_tokens: 0.35
-          output_price_per_million_tokens: 0.70
+        chat_model:
+          input_price_per_million_tokens: 1.50
+          output_price_per_million_tokens: 7.50
+        summarize_model:
+          input_price_per_million_tokens: 0.25
+          output_price_per_million_tokens: 1.50
 
     meeting_summarizing:
       provider: "google"
       id: "default-gemini-creds"
       options:
         # The model to be used for the final summarization.
-        summarize_model: "gemini-2.0-flash"
+        summarize_model: "gemini-3.8-flash"
+        # "batch" is the lower-cost default; "standard" uses the normal online API.
+        summarize_mode: "batch"
+      # Pricing resolves summarize_model first, then the concrete model name, then default. The rates must match the summarize_mode selected above.
       pricing:
-        gemini-2.0-flash:
-          input_price_per_million_tokens: 0.35
-          output_price_per_million_tokens: 0.70
+        summarize_model:
+          input_price_per_million_tokens: 0.75
+          output_price_per_million_tokens: 3.75
 
     # AI agent (virtual teacher): a visible in-room voice assistant with a
     # server-owned topic boundary. The room enables it through
@@ -466,31 +473,26 @@ insights:
       options:
         # Model used for the bidirectional realtime session (audio in and out).
         realtime_model: "gemini-3.8-live"
-        # Text model used for rolling conversation summarization and at room end
-        # to refine the AI_AGENT_SESSION_SUMMARY artifact. Leave it unset to use
-        # the deterministic local summary without LLM synthesis.
+        # Text model used for rolling conversation summarization and at room end to refine the AI_AGENT_SESSION_SUMMARY artifact.
+        # Leave it unset to use the deterministic local summary without LLM synthesis.
         summarize_model: "gemini-3.1-flash-lite"
-        # Audio model of the pronunciation examiner behind the evaluate_speech
-        # tool. "none" disables speech evaluation: the tool is not registered
-        # and the session instruction drops its rule.
+        # Audio model of the pronunciation examiner behind the evaluate_speech tool.
+        # "none" disables speech evaluation: the tool is not registered and the session instruction drops its rule.
         speech_eval_model: "gemini-3.8-flash"
-        # Optional: run evaluate_speech on a configured Azure Pronunciation
-        # Assessment account instead of the realtime provider. Unset or the
-        # realtime provider keeps the default; "azure" selects the platform
-        # account, and speech_eval_account_id picks a named one when several
-        # are configured.
+        # Optional: run evaluate_speech on a configured Azure Pronunciation Assessment
+        # account instead of the realtime provider. Unset or the realtime provider
+        # keeps the default; "azure" selects the platform account, and
+        # speech_eval_account_id picks a named one when several are configured.
         # speech_eval_provider: "azure"
         # speech_eval_account_id: "eastus_standard"
-        # Multimodal model that reads the scanned pages and knowledge images of
-        # a source. Leave it unset to reuse summarize_model, or set "none" to
-        # ingest documents with their embedded text only.
+        # Multimodal model that reads the scanned pages and knowledge images of a source. Leave it unset to reuse summarize_model,
+        # or set "none" to ingest documents with their embedded text only.
         # vision_model: "gemini-3.1-flash-lite"
         # Optional: Gemini Live (BidiGenerateContent) currently requires "v1beta".
         # Leave unset to use the genai SDK default.
         api_version: "v1beta"
         # Optional realtime avatar: the agent's voice drives a lip-synced video.
-        # A room can override both values; the key comes from the avatar account
-        # below unless the room brings its own.
+        # A room can override both values; the key comes from the avatar account below unless the room brings its own.
         # avatar_provider: "beyond_presence" # beyond_presence, anam, simli, tavus, heygen, livekit_datastream or websocket
         # avatar_id: "your-avatar-id"
         # avatar_account_id: "default-avatar" # account to take the key from
@@ -505,8 +507,8 @@ insights:
           input_price_per_million_tokens: 0.25
           output_price_per_million_tokens: 1.50
         # The pronunciation examiner, priced as its own audio model.
-        # Azure bills duration, so price_per_minute (or price_per_hour) prices
-        # its audio; one combined rate covers base assessment and prosody.
+        # Azure bills duration, so price_per_minute (or price_per_hour) prices its
+        # audio; one combined rate covers base assessment and prosody.
         # When speech_eval_provider is "azure", a concrete azure block can hold
         # that rate instead of the role block.
         speech_eval_model:
@@ -541,6 +543,12 @@ insights:
     #     # delegation_model: "gpt-6-luna"
     #     # Text model used once at room end to refine AI_AGENT_SESSION_SUMMARY.
     #     # summarize_model: "gpt-5.4-mini"
+    #     # Audio model of the pronunciation examiner; "none" disables speech evaluation.
+    #     # speech_eval_model: "gpt-audio-1.5"
+    #     # Multimodal model that reads scanned pages and knowledge images; it
+    #     # falls back to summarize_model, and "none" disables image reading.
+    #     # OpenAI-compatible servers usually name their own vision model here.
+    #     # vision_model: "gpt-5.4-mini"
     #     # default_voice: "marin"
     #     # Realtime only: self-hosted servers usually need their own turn
     #     # detection and may not support input transcription.
@@ -572,6 +580,18 @@ insights:
     #     summarize_model:
     #       input_price_per_million_tokens: 0.25
     #       output_price_per_million_tokens: 2.00
+    #     # Token-priced: the pronunciation examiner, with its audio input rate.
+    #     # A duration-priced examiner (Azure) uses price_per_minute or
+    #     # price_per_hour here instead; one rate covers base assessment and prosody.
+    #     speech_eval_model:
+    #       input_price_per_million_tokens: 2.50
+    #       audio_input_price_per_million_tokens: 32.00
+    #       output_price_per_million_tokens: 10.00
+    #     # Token-priced: image reading. Without this entry those tokens fall
+    #     # back to the summarize_model price above.
+    #     # vision_model:
+    #     #   input_price_per_million_tokens: 0.25
+    #     #   output_price_per_million_tokens: 2.00
     #     # A token-priced realtime_model entry works the same way for the
     #     # Realtime SDK; concrete model names and "default" are the fallbacks.
 
